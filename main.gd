@@ -55,20 +55,15 @@ func _ready() -> void:
 
 	if start_button:
 		start_button.pressed.connect(_on_start)
-	if pause_button:
-		pause_button.pressed.connect(_on_pause)
-	if restart_button:
-		restart_button.pressed.connect(_on_restart)
-	if save_quit_button:
-		save_quit_button.pressed.connect(_on_save_quit)
-
-	if start_button:
 		start_button.visible = true
 	if pause_button:
+		pause_button.pressed.connect(_on_pause)
 		pause_button.visible = false
 	if restart_button:
+		restart_button.pressed.connect(_on_restart)
 		restart_button.visible = true
 	if save_quit_button:
+		save_quit_button.pressed.connect(_on_save_quit)
 		save_quit_button.visible = true
 	queue_redraw()
 
