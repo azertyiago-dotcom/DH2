@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+  <!-- Ciel -->
+  <rect width="432" height="432" fill="#5cc4f0"/>
+  <!-- Soleil -->
+  <circle cx="340" cy="90" r="48" fill="#ffe066"/>
+  <!-- Nuages -->
+  <circle cx="100" cy="110" r="34" fill="#ffffff" opacity="0.9"/>
+  <circle cx="142" cy="96" r="40" fill="#ffffff" opacity="0.9"/>
+  <circle cx="182" cy="110" r="30" fill="#ffffff" opacity="0.9"/>
+  <!-- Herbe -->
+  <rect y="320" width="432" height="112" fill="#2e8b3d"/>
+  <!-- Terre -->
+  <rect y="380" width="432" height="52" fill="#6b4a2b"/>
+</svg>
