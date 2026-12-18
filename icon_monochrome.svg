@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="432" height="432" viewBox="0 0 432 432">
+  <g transform="translate(216,216) scale(0.85) translate(-64,-72)" fill="#000000">
+    <!-- Corps -->
+    <ellipse cx="64" cy="72" rx="26" ry="18"/>
+    <!-- Tête -->
+    <circle cx="86" cy="56" r="12"/>
+    <!-- Bec -->
+    <polygon points="94,52 108,56 94,62"/>
+    <!-- Pattes -->
+    <rect x="58" y="86" width="4" height="10"/>
+    <rect x="70" y="86" width="4" height="10"/>
+  </g>
+</svg>
