@@ -1,0 +1,425 @@
+extends Node2D
+
+const DUCK_RADIUS: float = 48.0
+const HIT_FACTOR: float = 1.4
+const GROUND_H: float = 120.0
+const AMMO_MAX: int = 6
+
+const DECOR_FOREST: int = 0
+const DECOR_LAKE: int = 1
+const DECOR_RIVER: int = 2
+const DECOR_DESERT: int = 3
+const DECOR_SNOW: int = 4
+const DECOR_BEACH: int = 5
+const DECOR_NIGHT: int = 6
+const DECOR_COUNT: int = 7
+
+var score: int = 0
+var ammo: int = AMMO_MAX
+var game_started: bool = false
+var game_over: bool = false
+var game_paused: bool = false
+
+var duck_pos: Vector2 = Vector2.ZERO
+var duck_vel: Vector2 = Vector2.ZERO
+var duck_alive: bool = false
+var duck_falling: bool = false
+var wing_timer: float = 0.0
+
+var flash_alpha: float = 0.0
+var tap_alpha: float = 0.0
+var tap_pos: Vector2 = Vector2.ZERO
+
+var current_decor: int = DECOR_FOREST
+var decor_scroll: float = 0.0
+var decor_scroll_speed: float = 40.0
+
+var _last_tap_time: float = -100.0
+var _last_frame: int = -1
+var _screen: Vector2 = Vector2(1280.0, 720.0)
+var _ready_done: bool = false
+
+@onready var start_button: Button = $UILayer/StartButton
+@onready var pause_button: Button = $UILayer/PauseButton
+@onready var restart_button: Button = $UILayer/RestartButton
+@onready var save_quit_button: Button = $UILayer/SaveQuitButton
+
+
+func _ready() -> void:
+	randomize()
+	await get_tree().process_frame
+	var s := get_viewport().get_visible_rect().size
+	if s.x > 0.0 and s.y > 0.0:
+		_screen = s
+	_ready_done = true
+
+	if start_button:
+		start_button.pressed.connect(_on_start)
+	if pause_button:
+		pause_button.pressed.connect(_on_pause)
+	if restart_button:
+		restart_button.pressed.connect(_on_restart)
+	if save_quit_button:
+		save_quit_button.pressed.connect(_on_save_quit)
+
+	if start_button:
+		start_button.visible = true
+	if pause_button:
+		pause_button.visible = false
+	if restart_button:
+		restart_button.visible = true
+	if save_quit_button:
+		save_quit_button.visible = true
+	queue_redraw()
+
+
+func _on_start() -> void:
+	if game_started:
+		game_paused = false
+		if pause_button:
+			pause_button.text = "Pause"
+		return
+	game_started = true
+	game_over = false
+	game_paused = false
+	score = 0
+	ammo = AMMO_MAX
+	if start_button:
+		start_button.visible = false
+	if pause_button:
+		pause_button.visible = true
+		pause_button.text = "Pause"
+	if save_quit_button:
+		save_quit_button.visible = true
+	current_decor = DECOR_FOREST
+	_spawn_duck()
+
+
+func _on_pause() -> void:
+	if not game_started or game_over:
+		return
+	game_paused = not game_paused
+	if pause_button:
+		pause_button.text = "Reprendre" if game_paused else "Pause"
+
+
+func _on_restart() -> void:
+	score = 0
+	game_started = true
+	game_over = false
+	game_paused = false
+	ammo = AMMO_MAX
+	if start_button:
+		start_button.visible = false
+	if pause_button:
+		pause_button.visible = true
+		pause_button.text = "Pause"
+	if save_quit_button:
+		save_quit_button.visible = true
+	current_decor = DECOR_FOREST
+	_spawn_duck()
+
+
+func _on_save_quit() -> void:
+	game_started = false
+	game_paused = false
+	game_over = false
+	duck_alive = false
+	duck_falling = false
+	if start_button:
+		start_button.visible = true
+	if pause_button:
+		pause_button.visible = false
+		pause_button.text = "Pause"
+	if save_quit_button:
+		save_quit_button.visible = true
+	queue_redraw()
+
+
+func _spawn_duck() -> void:
+	duck_alive = true
+	duck_falling = false
+	ammo = AMMO_MAX
+	var min_x := 150.0
+	var max_x := maxf(min_x + 1.0, _screen.x - 150.0)
+	duck_pos = Vector2(randf_range(min_x, max_x), _screen.y - 140.0)
+	var speed := 260.0
+	var dir_x := -1.0 if randf() < 0.5 else 1.0
+	duck_vel = Vector2(dir_x * speed, -speed * 0.75)
+
+
+func _process(delta: float) -> void:
+	if not _ready_done:
+		return
+	wing_timer += delta * 12.0
+	decor_scroll += delta * decor_scroll_speed
+	if flash_alpha > 0.0:
+		flash_alpha = maxf(0.0, flash_alpha - delta * 4.0)
+	if tap_alpha > 0.0:
+		tap_alpha = maxf(0.0, tap_alpha - delta * 3.0)
+
+	if game_paused:
+		queue_redraw()
+		return
+
+	if not game_started or game_over:
+		queue_redraw()
+		return
+
+	if duck_alive:
+		duck_pos += duck_vel * delta
+		if duck_pos.x < 60.0:
+			duck_pos.x = 60.0
+			duck_vel.x = absf(duck_vel.x)
+		elif duck_pos.x > _screen.x - 60.0:
+			duck_pos.x = _screen.x - 60.0
+			duck_vel.x = -absf(duck_vel.x)
+		if duck_pos.y < 80.0:
+			duck_pos.y = 80.0
+			duck_vel.y = absf(duck_vel.y)
+		elif duck_pos.y > _screen.y - 150.0:
+			duck_pos.y = _screen.y - 150.0
+			duck_vel.y = -absf(duck_vel.y)
+	elif duck_falling:
+		duck_pos.y += 550.0 * delta
+		if duck_pos.y > _screen.y - GROUND_H + 10.0:
+			duck_falling = false
+			_spawn_duck()
+
+	queue_redraw()
+
+
+func _input(event: InputEvent) -> void:
+	if not _ready_done or not game_started or game_paused or game_over:
+		return
+	var frame := Engine.get_process_frames()
+	if frame == _last_frame:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _last_tap_time < 0.12:
+		return
+
+	var tapped := false
+	if event is InputEventScreenTouch and event.pressed:
+		tap_pos = event.position
+		tapped = true
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		tap_pos = event.position
+		tapped = true
+	if not tapped:
+		return
+
+	_last_frame = frame
+	_last_tap_time = now
+
+	if duck_alive and ammo > 0:
+		ammo -= 1
+		flash_alpha = 0.65
+		tap_alpha = 1.0
+		if tap_pos.distance_to(duck_pos) <= DUCK_RADIUS * HIT_FACTOR:
+			duck_alive = false
+			duck_falling = true
+			score += 100
+
+
+func _draw() -> void:
+	if not _ready_done:
+		return
+	var screen := _screen
+	var font := ThemeDB.fallback_font
+
+	_draw_decor(screen)
+	_draw_duck()
+
+	draw_string(font, Vector2(40, 55), "SCORE: " + str(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
+	for i in range(AMMO_MAX):
+		var col := Color(1.0, 0.85, 0.1) if i < ammo else Color(0.3, 0.3, 0.3, 0.5)
+		draw_rect(Rect2(45 + i * 30, screen.y - 60, 18, 38), col)
+
+	if flash_alpha > 0.0:
+		draw_rect(Rect2(Vector2.ZERO, screen), Color(1, 1, 1, flash_alpha))
+
+	if tap_alpha > 0.0:
+		var c := Color(1, 0.2, 0.2, tap_alpha)
+		draw_arc(tap_pos, 26.0, 0.0, TAU, 24, c, 3.0)
+
+	if game_paused:
+		draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, 0.5))
+		draw_string(font, Vector2(screen.x / 2.0 - 160, screen.y / 2.0), "PAUSE", HORIZONTAL_ALIGNMENT_CENTER, 320, 64, Color.WHITE)
+
+	if not game_started:
+		draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, 0.5))
+		draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 - 80), "DUCK HUNT ANDROID", HORIZONTAL_ALIGNMENT_CENTER, 520, 48, Color.WHITE)
+
+
+func _draw_duck() -> void:
+	if not (duck_alive or duck_falling):
+		return
+	var dir := -1.0 if duck_vel.x < 0.0 else 1.0
+	draw_circle(duck_pos, 32, Color(0.45, 0.25, 0.1))
+	draw_circle(duck_pos + Vector2(24 * dir, -18), 18, Color(0.05, 0.55, 0.15))
+	var beak := PackedVector2Array([
+		duck_pos + Vector2(38 * dir, -22),
+		duck_pos + Vector2(56 * dir, -16),
+		duck_pos + Vector2(38 * dir, -10)
+	])
+	draw_colored_polygon(beak, Color(1.0, 0.85, 0.0))
+	var wing_y := sin(wing_timer) * 18.0 if duck_alive else 0.0
+	var wing := PackedVector2Array([
+		duck_pos + Vector2(-10 * dir, -5),
+		duck_pos + Vector2(12 * dir, -5),
+		duck_pos + Vector2(0, -25 + wing_y)
+	])
+	draw_colored_polygon(wing, Color(0.85, 0.85, 0.85))
+
+
+func _draw_decor(screen: Vector2) -> void:
+	match current_decor:
+		DECOR_FOREST:
+			_draw_forest(screen)
+		DECOR_LAKE:
+			_draw_lake(screen)
+		DECOR_RIVER:
+			_draw_river(screen)
+		DECOR_DESERT:
+			_draw_desert(screen)
+		DECOR_SNOW:
+			_draw_snow(screen)
+		DECOR_BEACH:
+			_draw_beach(screen)
+		DECOR_NIGHT:
+			_draw_night(screen)
+
+
+func _draw_forest(screen: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, screen), Color(0.45, 0.75, 0.95))
+	var cloud_offset := fmod(decor_scroll * 0.3, screen.x + 300.0)
+	for i in range(3):
+		var cx := fmod(cloud_offset + i * 500.0, screen.x + 300.0) - 150.0
+		draw_circle(Vector2(cx, 120), 40, Color.WHITE)
+		draw_circle(Vector2(cx + 40, 120), 50, Color.WHITE)
+		draw_circle(Vector2(cx + 80, 120), 38, Color.WHITE)
+	var tree_offset := fmod(decor_scroll, 200.0)
+	for i in range(8):
+		var tx := i * 200.0 - tree_offset
+		if tx < -100.0 or tx > screen.x + 100.0:
+			continue
+		var th := 180.0 + (i % 3) * 40.0
+		draw_rect(Rect2(tx - 15.0, screen.y - GROUND_H - th, 30.0, th), Color(0.35, 0.22, 0.1))
+		draw_circle(Vector2(tx, screen.y - GROUND_H - th - 30.0), 70.0, Color(0.1, 0.5, 0.15))
+		draw_circle(Vector2(tx - 40.0, screen.y - GROUND_H - th - 10.0), 50.0, Color(0.15, 0.6, 0.2))
+		draw_circle(Vector2(tx + 40.0, screen.y - GROUND_H - th - 10.0), 50.0, Color(0.15, 0.6, 0.2))
+	draw_rect(Rect2(0, screen.y - GROUND_H, screen.x, GROUND_H), Color(0.15, 0.55, 0.18))
+	draw_rect(Rect2(0, screen.y - 80, screen.x, 80), Color(0.55, 0.35, 0.15))
+
+
+func _draw_lake(screen: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, screen), Color(0.6, 0.8, 1.0))
+	draw_colored_polygon(PackedVector2Array([Vector2(0, screen.y - GROUND_H), Vector2(200, screen.y - GROUND_H - 250), Vector2(400, screen.y - GROUND_H)]), Color(0.5, 0.55, 0.65))
+	draw_colored_polygon(PackedVector2Array([Vector2(350, screen.y - GROUND_H), Vector2(600, screen.y - GROUND_H - 300), Vector2(850, screen.y - GROUND_H)]), Color(0.55, 0.6, 0.7))
+	draw_colored_polygon(PackedVector2Array([Vector2(800, screen.y - GROUND_H), Vector2(1050, screen.y - GROUND_H - 260), Vector2(1280, screen.y - GROUND_H)]), Color(0.5, 0.55, 0.65))
+	draw_rect(Rect2(0, screen.y - GROUND_H, screen.x, GROUND_H), Color(0.2, 0.5, 0.75))
+	for i in range(12):
+		var ry := screen.y - GROUND_H + 10.0 + i * 9.0
+		var rx := fmod(decor_scroll * 2.0 + i * 120.0, screen.x + 100.0) - 100.0
+		draw_rect(Rect2(rx, ry, 60.0, 3.0), Color(0.4, 0.7, 0.9, 0.6))
+	for i in range(10):
+		draw_rect(Rect2(i * 140.0 + 40.0, screen.y - GROUND_H - 80.0, 6.0, 80.0), Color(0.3, 0.5, 0.2))
+
+
+func _draw_river(screen: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, screen), Color(0.5, 0.78, 0.98))
+	draw_colored_polygon(PackedVector2Array([Vector2(0, screen.y - GROUND_H), Vector2(300, screen.y - GROUND_H - 180), Vector2(600, screen.y - GROUND_H)]), Color(0.3, 0.55, 0.3))
+	draw_colored_polygon(PackedVector2Array([Vector2(500, screen.y - GROUND_H), Vector2(900, screen.y - GROUND_H - 220), Vector2(1280, screen.y - GROUND_H)]), Color(0.25, 0.5, 0.25))
+	draw_rect(Rect2(0, screen.y - GROUND_H, screen.x, GROUND_H), Color(0.25, 0.6, 0.85))
+	for i in range(15):
+		var ry := screen.y - GROUND_H + 5.0 + i * 8.0
+		var rx := fmod(decor_scroll * 3.0 + i * 90.0, screen.x + 80.0) - 80.0
+		draw_rect(Rect2(rx, ry, 40.0, 3.0), Color(0.6, 0.85, 1.0, 0.7))
+	draw_rect(Rect2(0, screen.y - 80, screen.x, 80), Color(0.5, 0.35, 0.2))
+
+
+func _draw_desert(screen: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, screen), Color(0.95, 0.75, 0.45))
+	draw_circle(Vector2(screen.x * 0.75, 110), 55, Color(1.0, 0.85, 0.3))
+	var dune_offset := fmod(decor_scroll * 0.5, 400.0)
+	for i in range(4):
+		var dx := i * 400.0 - dune_offset
+		if dx < -400.0 or dx > screen.x + 200.0:
+			continue
+		draw_colored_polygon(PackedVector2Array([Vector2(dx - 200, screen.y - GROUND_H), Vector2(dx + 100, screen.y - GROUND_H - 120), Vector2(dx + 400, screen.y - GROUND_H)]), Color(0.8, 0.65, 0.35))
+	var cactus_offset := fmod(decor_scroll * 0.8, 350.0)
+	for i in range(4):
+		var cx := i * 350.0 - cactus_offset + 80.0
+		if cx < -50.0 or cx > screen.x + 50.0:
+			continue
+		var ch := 90.0 + (i % 2) * 30.0
+		draw_rect(Rect2(cx, screen.y - GROUND_H - ch, 18.0, ch), Color(0.2, 0.55, 0.25))
+		draw_rect(Rect2(cx - 20.0, screen.y - GROUND_H - ch + 30.0, 12.0, 30.0), Color(0.2, 0.55, 0.25))
+		draw_rect(Rect2(cx + 24.0, screen.y - GROUND_H - ch + 40.0, 12.0, 25.0), Color(0.2, 0.55, 0.25))
+	draw_rect(Rect2(0, screen.y - GROUND_H, screen.x, GROUND_H), Color(0.9, 0.75, 0.45))
+	for i in range(8):
+		var ry := screen.y - GROUND_H + 20.0 + i * 12.0
+		var rx := fmod(decor_scroll * 2.0 + i * 160.0, screen.x + 100.0) - 100.0
+		draw_rect(Rect2(rx, ry, 50.0, 2.0), Color(0.8, 0.65, 0.35))
+
+
+func _draw_snow(screen: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, screen), Color(0.75, 0.82, 0.9))
+	draw_colored_polygon(PackedVector2Array([Vector2(0, screen.y - GROUND_H), Vector2(250, screen.y - GROUND_H - 320), Vector2(500, screen.y - GROUND_H)]), Color(0.85, 0.9, 0.98))
+	draw_colored_polygon(PackedVector2Array([Vector2(250, screen.y - GROUND_H - 320), Vector2(350, screen.y - GROUND_H - 260), Vector2(380, screen.y - GROUND_H - 220), Vector2(250, screen.y - GROUND_H - 240), Vector2(120, screen.y - GROUND_H - 220), Vector2(150, screen.y - GROUND_H - 260)]), Color(0.7, 0.78, 0.88))
+	draw_colored_polygon(PackedVector2Array([Vector2(700, screen.y - GROUND_H), Vector2(1000, screen.y - GROUND_H - 350), Vector2(1280, screen.y - GROUND_H)]), Color(0.85, 0.9, 0.98))
+	draw_colored_polygon(PackedVector2Array([Vector2(1000, screen.y - GROUND_H - 350), Vector2(1100, screen.y - GROUND_H - 280), Vector2(1120, screen.y - GROUND_H - 230), Vector2(1000, screen.y - GROUND_H - 260), Vector2(880, screen.y - GROUND_H - 230), Vector2(900, screen.y - GROUND_H - 280)]), Color(0.7, 0.78, 0.88))
+	var pine_offset := fmod(decor_scroll, 220.0)
+	for i in range(6):
+		var px := i * 220.0 - pine_offset + 60.0
+		if px < -60.0 or px > screen.x + 60.0:
+			continue
+		var ph := 130.0 + (i % 2) * 30.0
+		draw_rect(Rect2(px - 6.0, screen.y - GROUND_H - ph + 40.0, 12.0, ph), Color(0.12, 0.35, 0.2))
+		draw_colored_polygon(PackedVector2Array([Vector2(px - 35.0, screen.y - GROUND_H - ph + 60.0), Vector2(px, screen.y - GROUND_H - ph - 20.0), Vector2(px + 35.0, screen.y - GROUND_H - ph + 60.0)]), Color(0.12, 0.35, 0.2))
+		draw_circle(Vector2(px, screen.y - GROUND_H - ph - 10.0), 8.0, Color(0.9, 0.95, 1.0))
+	draw_rect(Rect2(0, screen.y - GROUND_H, screen.x, GROUND_H), Color(0.95, 0.97, 1.0))
+	for i in range(25):
+		var fx := fmod(decor_scroll * 1.5 + i * 97.0, screen.x)
+		var fy := fmod(i * 53.0 + decor_scroll * 0.7, screen.y - 20.0) + 10.0
+		draw_circle(Vector2(fx, fy), 2.5, Color(1, 1, 1, 0.8))
+
+
+func _draw_beach(screen: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, screen), Color(0.5, 0.85, 0.95))
+	draw_circle(Vector2(150, 110), 50, Color(1.0, 0.85, 0.3))
+	draw_rect(Rect2(0, screen.y - GROUND_H - 60.0, screen.x, 60.0), Color(0.2, 0.65, 0.85))
+	for i in range(10):
+		var wx := fmod(decor_scroll * 2.0 + i * 140.0, screen.x + 120.0) - 120.0
+		var wy := screen.y - GROUND_H - 50.0 + (i % 3) * 15.0
+		draw_rect(Rect2(wx, wy, 80.0, 4.0), Color(0.55, 0.85, 0.95))
+	draw_rect(Rect2(0, screen.y - GROUND_H, screen.x, GROUND_H), Color(0.95, 0.9, 0.7))
+	var palm_offset := fmod(decor_scroll, 400.0)
+	for i in range(3):
+		var px := i * 400.0 - palm_offset + 150.0
+		if px < -80.0 or px > screen.x + 80.0:
+			continue
+		var ph := 200.0
+		draw_rect(Rect2(px - 6.0, screen.y - GROUND_H - ph, 12.0, ph), Color(0.45, 0.3, 0.15))
+		for j in range(5):
+			var angle := -PI + j * (PI / 4.0)
+			var lx := px + cos(angle) * 70.0
+			var ly := screen.y - GROUND_H - ph + sin(angle) * 40.0
+			draw_colored_polygon(PackedVector2Array([Vector2(px, screen.y - GROUND_H - ph), Vector2(lx, ly - 8.0), Vector2(lx, ly + 8.0)]), Color(0.15, 0.6, 0.25))
+		draw_circle(Vector2(px, screen.y - GROUND_H - ph + 10.0), 7.0, Color(0.55, 0.35, 0.15))
+
+
+func _draw_night(screen: Vector2) -> void:
+	draw_rect(Rect2(Vector2.ZERO, screen), Color(0.05, 0.08, 0.2))
+	for i in range(40):
+		var sx := fmod(i * 173.0, screen.x)
+		var sy := fmod(i * 91.0, 300.0) + 20.0
+		draw_circle(Vector2(sx, sy), 1.5, Color.WHITE)
+	draw_circle(Vector2(screen.x - 180, 130), 45, Color(0.95, 0.95, 0.8))
+	draw_circle(Vector2(screen.x - 160, 120), 38, Color(0.05, 0.08, 0.2))
+	var hill_offset := fmod(decor_scroll * 0.6, 500.0)
+	for i in range(3):
+		var hx := i * 500.0 - hill_offset - 100.0
+		draw_colored_polygon(PackedVector2Array([Vector2(hx, screen.y - GROUND_H), Vector2(hx + 250, screen.y - GROUND_H - 160), Vector2(hx + 500, screen.y - GROUND_H)]), Color(0.08, 0.15, 0.1))
+	draw_rect(Rect2(0, screen.y - GROUND_H, screen.x, GROUND_H), Color(0.05, 0.1, 0.08))
