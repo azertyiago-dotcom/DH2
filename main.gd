@@ -41,8 +41,6 @@ var _ready_done: bool = false
 
 @onready var start_button: Button = $UILayer/StartButton
 @onready var pause_button: Button = $UILayer/PauseButton
-@onready var restart_button: Button = $UILayer/RestartButton
-@onready var save_quit_button: Button = $UILayer/SaveQuitButton
 
 
 func _ready() -> void:
@@ -52,19 +50,12 @@ func _ready() -> void:
 	if s.x > 0.0 and s.y > 0.0:
 		_screen = s
 	_ready_done = true
-
 	if start_button:
 		start_button.pressed.connect(_on_start)
 		start_button.visible = true
 	if pause_button:
 		pause_button.pressed.connect(_on_pause)
 		pause_button.visible = false
-	if restart_button:
-		restart_button.pressed.connect(_on_restart)
-		restart_button.visible = true
-	if save_quit_button:
-		save_quit_button.pressed.connect(_on_save_quit)
-		save_quit_button.visible = true
 	queue_redraw()
 
 
@@ -84,8 +75,6 @@ func _on_start() -> void:
 	if pause_button:
 		pause_button.visible = true
 		pause_button.text = "Pause"
-	if save_quit_button:
-		save_quit_button.visible = true
 	current_decor = DECOR_FOREST
 	_spawn_duck()
 
@@ -96,39 +85,6 @@ func _on_pause() -> void:
 	game_paused = not game_paused
 	if pause_button:
 		pause_button.text = "Reprendre" if game_paused else "Pause"
-
-
-func _on_restart() -> void:
-	score = 0
-	game_started = true
-	game_over = false
-	game_paused = false
-	ammo = AMMO_MAX
-	if start_button:
-		start_button.visible = false
-	if pause_button:
-		pause_button.visible = true
-		pause_button.text = "Pause"
-	if save_quit_button:
-		save_quit_button.visible = true
-	current_decor = DECOR_FOREST
-	_spawn_duck()
-
-
-func _on_save_quit() -> void:
-	game_started = false
-	game_paused = false
-	game_over = false
-	duck_alive = false
-	duck_falling = false
-	if start_button:
-		start_button.visible = true
-	if pause_button:
-		pause_button.visible = false
-		pause_button.text = "Pause"
-	if save_quit_button:
-		save_quit_button.visible = true
-	queue_redraw()
 
 
 func _spawn_duck() -> void:
