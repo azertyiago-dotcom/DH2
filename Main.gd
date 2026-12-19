@@ -4,6 +4,16 @@ const DUCK_RADIUS: float = 48.0
 const HIT_FACTOR: float = 1.4
 const GROUND_H: float = 120.0
 const AMMO_MAX: int = 6
+const MAX_LEVEL: int = 100
+const DUCKS_PER_ROUND_BASE: int = 5
+const SPAWN_MARGIN_X: float = 150.0
+const SPAWN_MARGIN_TOP: float = 80.0
+const SPAWN_MARGIN_BOTTOM: float = 150.0
+const BASE_SPEED: float = 260.0
+const SPEED_PER_LEVEL: float = 4.0
+const FALL_SPEED: float = 550.0
+const ESCAPE_SPEED: float = 450.0
+const ROUND_BANNER_DURATION: float = 1.4
 
 const DECOR_FOREST: int = 0
 const DECOR_LAKE: int = 1
@@ -15,7 +25,13 @@ const DECOR_NIGHT: int = 6
 const DECOR_COUNT: int = 7
 
 var score: int = 0
+var round_num: int = 1
 var ammo: int = AMMO_MAX
+var ducks_hit_in_round: int = 0
+var ducks_spawned_in_round: int = 0
+var ducks_per_round: int = DUCKS_PER_ROUND_BASE
+var ducks_to_pass: int = 3
+
 var game_started: bool = false
 var game_over: bool = false
 var game_paused: bool = false
@@ -24,11 +40,16 @@ var duck_pos: Vector2 = Vector2.ZERO
 var duck_vel: Vector2 = Vector2.ZERO
 var duck_alive: bool = false
 var duck_falling: bool = false
+var duck_escaped: bool = false
 var wing_timer: float = 0.0
 
 var flash_alpha: float = 0.0
 var tap_alpha: float = 0.0
 var tap_pos: Vector2 = Vector2.ZERO
+
+var banner_text: String = ""
+var banner_alpha: float = 0.0
+var banner_color: Color = Color(0.2, 0.9, 0.3)
 
 var current_decor: int = DECOR_FOREST
 var decor_scroll: float = 0.0
@@ -77,14 +98,14 @@ func _on_start() -> void:
 	game_over = false
 	game_paused = false
 	score = 0
+	round_num = 1
 	ammo = AMMO_MAX
 	if start_button:
 		start_button.visible = false
 	if pause_button:
 		pause_button.visible = true
 		pause_button.text = "Pause"
-	current_decor = DECOR_FOREST
-	_spawn_duck()
+	start_round()
 
 
 func _on_pause() -> void:
@@ -97,17 +118,18 @@ func _on_pause() -> void:
 
 func _on_restart() -> void:
 	score = 0
+	round_num = 1
 	game_started = true
 	game_over = false
 	game_paused = false
 	ammo = AMMO_MAX
+	banner_alpha = 0.0
 	if start_button:
 		start_button.visible = false
 	if pause_button:
 		pause_button.visible = true
 		pause_button.text = "Pause"
-	current_decor = DECOR_FOREST
-	_spawn_duck()
+	start_round()
 
 
 func _on_save_quit() -> void:
@@ -116,6 +138,8 @@ func _on_save_quit() -> void:
 	game_over = false
 	duck_alive = false
 	duck_falling = false
+	duck_escaped = false
+	banner_alpha = 0.0
 	if start_button:
 		start_button.visible = true
 	if pause_button:
@@ -124,16 +148,53 @@ func _on_save_quit() -> void:
 	queue_redraw()
 
 
+func start_round() -> void:
+	ducks_per_round = DUCKS_PER_ROUND_BASE + (round_num - 1) / 10
+	ducks_to_pass = maxi(3, ducks_per_round - 2)
+	ducks_hit_in_round = 0
+	ducks_spawned_in_round = 0
+	current_decor = (round_num - 1) % DECOR_COUNT
+	_spawn_duck()
+
+
 func _spawn_duck() -> void:
+	if ducks_spawned_in_round >= ducks_per_round:
+		_end_round()
+		return
+	ducks_spawned_in_round += 1
 	duck_alive = true
 	duck_falling = false
+	duck_escaped = false
 	ammo = AMMO_MAX
-	var min_x := 150.0
-	var max_x := maxf(min_x + 1.0, _screen.x - 150.0)
+	var min_x := SPAWN_MARGIN_X
+	var max_x := maxf(min_x + 1.0, _screen.x - SPAWN_MARGIN_X)
 	duck_pos = Vector2(randf_range(min_x, max_x), _screen.y - 140.0)
-	var speed := 260.0
+	var base_speed := BASE_SPEED + (round_num - 1) * SPEED_PER_LEVEL
 	var dir_x := -1.0 if randf() < 0.5 else 1.0
-	duck_vel = Vector2(dir_x * speed, -speed * 0.75)
+	duck_vel = Vector2(dir_x * base_speed, -base_speed * 0.75)
+
+
+func _end_round() -> void:
+	if ducks_hit_in_round >= ducks_to_pass:
+		if round_num >= MAX_LEVEL:
+			game_over = true
+			duck_alive = false
+			duck_falling = false
+			duck_escaped = false
+		else:
+			banner_text = "MANCHE RÉUSSIE !"
+			banner_color = Color(0.2, 0.9, 0.3)
+			banner_alpha = 1.0
+			round_num += 1
+			start_round()
+	else:
+		game_over = true
+		duck_alive = false
+		duck_falling = false
+		duck_escaped = false
+		banner_text = "MANCHE RATÉE"
+		banner_color = Color(1.0, 0.3, 0.3)
+		banner_alpha = 1.0
 
 
 func _process(delta: float) -> void:
@@ -145,6 +206,8 @@ func _process(delta: float) -> void:
 		flash_alpha = maxf(0.0, flash_alpha - delta * 4.0)
 	if tap_alpha > 0.0:
 		tap_alpha = maxf(0.0, tap_alpha - delta * 3.0)
+	if banner_alpha > 0.0:
+		banner_alpha = maxf(0.0, banner_alpha - delta / ROUND_BANNER_DURATION)
 
 	if game_paused:
 		queue_redraw()
@@ -162,14 +225,20 @@ func _process(delta: float) -> void:
 		elif duck_pos.x > _screen.x - 60.0:
 			duck_pos.x = _screen.x - 60.0
 			duck_vel.x = -absf(duck_vel.x)
-		if duck_pos.y < 80.0:
-			duck_pos.y = 80.0
-			duck_vel.y = absf(duck_vel.y)
-		elif duck_pos.y > _screen.y - 150.0:
-			duck_pos.y = _screen.y - 150.0
-			duck_vel.y = -absf(duck_vel.y)
+		if not duck_escaped:
+			if duck_pos.y < SPAWN_MARGIN_TOP:
+				duck_pos.y = SPAWN_MARGIN_TOP
+				duck_vel.y = absf(duck_vel.y)
+			elif duck_pos.y > _screen.y - SPAWN_MARGIN_BOTTOM:
+				duck_pos.y = _screen.y - SPAWN_MARGIN_BOTTOM
+				duck_vel.y = -absf(duck_vel.y)
+		else:
+			duck_vel = Vector2(0.0, -ESCAPE_SPEED)
+			if duck_pos.y < -80.0:
+				duck_alive = false
+				_spawn_duck()
 	elif duck_falling:
-		duck_pos.y += 550.0 * delta
+		duck_pos.y += FALL_SPEED * delta
 		if duck_pos.y > _screen.y - GROUND_H + 10.0:
 			duck_falling = false
 			_spawn_duck()
@@ -200,14 +269,17 @@ func _input(event: InputEvent) -> void:
 	_last_frame = frame
 	_last_tap_time = now
 
-	if duck_alive and ammo > 0:
+	if duck_alive and not duck_escaped and ammo > 0:
 		ammo -= 1
 		flash_alpha = 0.65
 		tap_alpha = 1.0
 		if tap_pos.distance_to(duck_pos) <= DUCK_RADIUS * HIT_FACTOR:
 			duck_alive = false
 			duck_falling = true
-			score += 100
+			ducks_hit_in_round += 1
+			score += 100 * round_num
+		elif ammo == 0:
+			duck_escaped = true
 
 
 func _draw() -> void:
@@ -219,21 +291,33 @@ func _draw() -> void:
 	_draw_decor(screen)
 	_draw_duck()
 
-	draw_string(font, Vector2(40, 55), "SCORE: " + str(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
+	draw_string(font, Vector2(40, 55), "NIVEAU " + str(round_num) + "/" + str(MAX_LEVEL), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
+	draw_string(font, Vector2(screen.x - 320, 55), "SCORE: " + str(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
 	for i in range(AMMO_MAX):
 		var col := Color(1.0, 0.85, 0.1) if i < ammo else Color(0.3, 0.3, 0.3, 0.5)
 		draw_rect(Rect2(45 + i * 30, screen.y - 60, 18, 38), col)
+	for i in range(ducks_per_round):
+		var col := Color(0.9, 0.2, 0.2) if i < ducks_hit_in_round else Color(0.2, 0.2, 0.2, 0.6)
+		draw_circle(Vector2(screen.x / 2.0 - (ducks_per_round * 20.0) + i * 40, screen.y - 42), 14, col)
 
 	if flash_alpha > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, screen), Color(1, 1, 1, flash_alpha))
-
 	if tap_alpha > 0.0:
 		var c := Color(1, 0.2, 0.2, tap_alpha)
 		draw_arc(tap_pos, 26.0, 0.0, TAU, 24, c, 3.0)
+	if banner_alpha > 0.0:
+		var bc := Color(banner_color.r, banner_color.g, banner_color.b, banner_alpha)
+		draw_string(font, Vector2(screen.x / 2.0 - 220, 140), banner_text, HORIZONTAL_ALIGNMENT_CENTER, 440, 44, bc)
 
 	if game_paused:
 		draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, 0.5))
 		draw_string(font, Vector2(screen.x / 2.0 - 160, screen.y / 2.0), "PAUSE", HORIZONTAL_ALIGNMENT_CENTER, 320, 64, Color.WHITE)
+
+	if game_over:
+		draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, 0.7))
+		var title := "VICTOIRE !" if round_num >= MAX_LEVEL else "GAME OVER"
+		draw_string(font, Vector2(screen.x / 2.0 - 180, screen.y / 2.0 - 60), title, HORIZONTAL_ALIGNMENT_CENTER, 360, 54, Color(1, 0.3, 0.3))
+		draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 - 10), "Score : " + str(score), HORIZONTAL_ALIGNMENT_CENTER, 520, 30, Color.WHITE)
 
 	if not game_started:
 		draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, 0.5))
