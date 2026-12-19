@@ -675,16 +675,44 @@ func _draw_sun(pos: Vector2, radius: float, color: Color) -> void:
 
 func _draw_cloud(pos: Vector2, scale_factor: float) -> void:
 	var r := 40.0 * scale_factor
-	# Ombre
 	draw_circle(pos + Vector2(0, 6 * scale_factor), r * 1.05, Color(0.6, 0.6, 0.7, 0.4))
 	draw_circle(pos + Vector2(r, 6 * scale_factor), r * 1.3, Color(0.6, 0.6, 0.7, 0.4))
 	draw_circle(pos + Vector2(2 * r, 6 * scale_factor), r * 0.95, Color(0.6, 0.6, 0.7, 0.4))
-	# Nuage
 	draw_circle(pos, r, Color.WHITE)
 	draw_circle(pos + Vector2(r, 0), r * 1.25, Color.WHITE)
 	draw_circle(pos + Vector2(2 * r, 0), r * 0.9, Color.WHITE)
-	# Reflet
 	draw_circle(pos + Vector2(-r * 0.3, -r * 0.3), r * 0.4, Color(1, 1, 1, 0.6))
+
+
+func _draw_grass_details(screen: Vector2, ground_color: Color, grass_color: Color, count: int) -> void:
+	for i in range(count):
+		var seed_x := float(i) * 137.0
+		var gx := fmod(seed_x + decor_scroll, screen.x + 100.0) - 50.0
+		var gy := screen.y - GROUND_H + 20.0 + (i % 5) * 15.0
+		var gh := 12.0 + (i % 3) * 4.0
+		draw_line(Vector2(gx, gy), Vector2(gx - 3.0, gy - gh), grass_color, 2.0)
+		draw_line(Vector2(gx, gy), Vector2(gx + 3.0, gy - gh), grass_color, 2.0)
+
+
+func _draw_flowers(screen: Vector2, count: int) -> void:
+	var colors: Array = [Color(1, 0.2, 0.2), Color(1, 0.9, 0.2), Color(1, 1, 1), Color(1, 0.5, 0.8)]
+	for i in range(count):
+		var seed_x := float(i) * 211.0
+		var fx := fmod(seed_x + decor_scroll, screen.x + 100.0) - 50.0
+		var fy := screen.y - GROUND_H + 30.0 + (i % 4) * 18.0
+		var c: Color = colors[i % colors.size()]
+		draw_circle(Vector2(fx, fy), 4.0, c)
+		draw_circle(Vector2(fx, fy), 1.5, Color(1, 0.9, 0.3))
+
+
+func _draw_pebbles(screen: Vector2, count: int) -> void:
+	for i in range(count):
+		var seed_x := float(i) * 173.0
+		var px := fmod(seed_x + decor_scroll, screen.x + 100.0) - 50.0
+		var py := screen.y - GROUND_H + 40.0 + (i % 4) * 20.0
+		var r := 3.0 + (i % 3) * 1.5
+		draw_circle(Vector2(px, py), r, Color(0.5, 0.5, 0.55))
+		draw_circle(Vector2(px - r * 0.3, py - r * 0.3), r * 0.4, Color(0.7, 0.7, 0.75))
 
 
 func _draw_forest(screen: Vector2) -> void:
@@ -706,6 +734,9 @@ func _draw_forest(screen: Vector2) -> void:
 		draw_circle(Vector2(tx + 40.0, screen.y - GROUND_H - th - 10.0), 50.0, Color(0.15, 0.6, 0.2))
 	draw_rect(Rect2(0, screen.y - GROUND_H, screen.x, GROUND_H), Color(0.15, 0.55, 0.18))
 	draw_rect(Rect2(0, screen.y - 80, screen.x, 80), Color(0.55, 0.35, 0.15))
+	_draw_grass_details(screen, Color(0.15, 0.55, 0.18), Color(0.1, 0.4, 0.12), 20)
+	_draw_flowers(screen, 8)
+	_draw_pebbles(screen, 6)
 
 
 func _draw_lake(screen: Vector2) -> void:
@@ -721,6 +752,7 @@ func _draw_lake(screen: Vector2) -> void:
 		draw_rect(Rect2(rx, ry, 60.0, 3.0), Color(0.4, 0.7, 0.9, 0.6))
 	for i in range(10):
 		draw_rect(Rect2(i * 140.0 + 40.0, screen.y - GROUND_H - 80.0, 6.0, 80.0), Color(0.3, 0.5, 0.2))
+	_draw_pebbles(screen, 8)
 
 
 func _draw_river(screen: Vector2) -> void:
@@ -734,6 +766,8 @@ func _draw_river(screen: Vector2) -> void:
 		var rx := fmod(decor_scroll * 3.0 + i * 90.0, screen.x + 80.0) - 80.0
 		draw_rect(Rect2(rx, ry, 40.0, 3.0), Color(0.6, 0.85, 1.0, 0.7))
 	draw_rect(Rect2(0, screen.y - 80, screen.x, 80), Color(0.5, 0.35, 0.2))
+	_draw_grass_details(screen, Color(0.5, 0.35, 0.2), Color(0.15, 0.45, 0.15), 15)
+	_draw_pebbles(screen, 6)
 
 
 func _draw_desert(screen: Vector2) -> void:
@@ -759,6 +793,7 @@ func _draw_desert(screen: Vector2) -> void:
 		var ry := screen.y - GROUND_H + 20.0 + i * 12.0
 		var rx := fmod(decor_scroll * 2.0 + i * 160.0, screen.x + 100.0) - 100.0
 		draw_rect(Rect2(rx, ry, 50.0, 2.0), Color(0.8, 0.65, 0.35))
+	_draw_pebbles(screen, 10)
 
 
 func _draw_snow(screen: Vector2) -> void:
@@ -782,6 +817,7 @@ func _draw_snow(screen: Vector2) -> void:
 		var fx := fmod(decor_scroll * 1.5 + i * 97.0, screen.x)
 		var fy := fmod(i * 53.0 + decor_scroll * 0.7, screen.y - 20.0) + 10.0
 		draw_circle(Vector2(fx, fy), 2.5, Color(1, 1, 1, 0.8))
+	_draw_pebbles(screen, 6)
 
 
 func _draw_beach(screen: Vector2) -> void:
@@ -806,6 +842,8 @@ func _draw_beach(screen: Vector2) -> void:
 			var ly := screen.y - GROUND_H - ph + sin(angle) * 40.0
 			draw_colored_polygon(PackedVector2Array([Vector2(px, screen.y - GROUND_H - ph), Vector2(lx, ly - 8.0), Vector2(lx, ly + 8.0)]), Color(0.15, 0.6, 0.25))
 		draw_circle(Vector2(px, screen.y - GROUND_H - ph + 10.0), 7.0, Color(0.55, 0.35, 0.15))
+	_draw_pebbles(screen, 8)
+	_draw_flowers(screen, 4)
 
 
 func _draw_night(screen: Vector2) -> void:
@@ -821,3 +859,4 @@ func _draw_night(screen: Vector2) -> void:
 		var hx := i * 500.0 - hill_offset - 100.0
 		draw_colored_polygon(PackedVector2Array([Vector2(hx, screen.y - GROUND_H), Vector2(hx + 250, screen.y - GROUND_H - 160), Vector2(hx + 500, screen.y - GROUND_H)]), Color(0.08, 0.15, 0.1))
 	draw_rect(Rect2(0, screen.y - GROUND_H, screen.x, GROUND_H), Color(0.05, 0.1, 0.08))
+	_draw_pebbles(screen, 6)
