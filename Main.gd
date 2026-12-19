@@ -10,10 +10,13 @@ const SPAWN_MARGIN_X: float = 150.0
 const SPAWN_MARGIN_TOP: float = 80.0
 const SPAWN_MARGIN_BOTTOM: float = 150.0
 const BASE_SPEED: float = 260.0
-const SPEED_PER_LEVEL: float = 4.0
+const SPEED_PER_LEVEL: float = 6.0
+const MAX_SPEED: float = 800.0
 const FALL_SPEED: float = 550.0
 const ESCAPE_SPEED: float = 450.0
 const ROUND_BANNER_DURATION: float = 1.4
+const MAX_ESCAPED: int = 3
+const DUCK_LIFETIME: float = 8.0
 
 const SAVE_PATH: String = "user://save.cfg"
 const SAVE_SECTION: String = "progress"
@@ -32,6 +35,7 @@ var round_num: int = 1
 var ammo: int = AMMO_MAX
 var ducks_hit_in_round: int = 0
 var ducks_spawned_in_round: int = 0
+var ducks_escaped_in_round: int = 0
 var ducks_per_round: int = DUCKS_PER_ROUND_BASE
 var ducks_to_pass: int = 3
 
@@ -44,6 +48,7 @@ var duck_vel: Vector2 = Vector2.ZERO
 var duck_alive: bool = false
 var duck_falling: bool = false
 var duck_escaped: bool = false
+var duck_lifetime: float = 0.0
 var wing_timer: float = 0.0
 
 var flash_alpha: float = 0.0
@@ -202,6 +207,7 @@ func start_round() -> void:
 	ducks_to_pass = maxi(3, ducks_per_round - 2)
 	ducks_hit_in_round = 0
 	ducks_spawned_in_round = 0
+	ducks_escaped_in_round = 0
 	current_decor = (round_num - 1) % DECOR_COUNT
 	_spawn_duck()
 
@@ -214,11 +220,13 @@ func _spawn_duck() -> void:
 	duck_alive = true
 	duck_falling = false
 	duck_escaped = false
+	duck_lifetime = DUCK_LIFETIME
 	ammo = AMMO_MAX
 	var min_x := SPAWN_MARGIN_X
 	var max_x := maxf(min_x + 1.0, _screen.x - SPAWN_MARGIN_X)
 	duck_pos = Vector2(randf_range(min_x, max_x), _screen.y - 140.0)
 	var base_speed := BASE_SPEED + (round_num - 1) * SPEED_PER_LEVEL
+	base_speed = minf(base_speed, MAX_SPEED)
 	var dir_x := -1.0 if randf() < 0.5 else 1.0
 	duck_vel = Vector2(dir_x * base_speed, -base_speed * 0.75)
 
@@ -249,6 +257,18 @@ func _end_round() -> void:
 		_save_progress()
 
 
+func _on_duck_escaped() -> void:
+	ducks_escaped_in_round += 1
+	if ducks_escaped_in_round >= MAX_ESCAPED:
+		game_over = true
+		banner_text = "TROP DE CANARDS ÉCHAPPÉS !"
+		banner_color = Color(1.0, 0.3, 0.3)
+		banner_alpha = 1.0
+		_save_progress()
+	else:
+		_spawn_duck()
+
+
 func _process(delta: float) -> void:
 	if not _ready_done:
 		return
@@ -265,7 +285,6 @@ func _process(delta: float) -> void:
 	if gun_flash > 0.0:
 		gun_flash = maxf(0.0, gun_flash - delta * 12.0)
 
-	# Mise à jour des douilles éjectées
 	var i := ejected_shells.size() - 1
 	while i >= 0:
 		var s: Dictionary = ejected_shells[i]
@@ -294,6 +313,10 @@ func _process(delta: float) -> void:
 			duck_pos.x = _screen.x - 60.0
 			duck_vel.x = -absf(duck_vel.x)
 		if not duck_escaped:
+			if duck_lifetime > 0.0:
+				duck_lifetime -= delta
+				if duck_lifetime <= 0.0:
+					duck_escaped = true
 			if duck_pos.y < SPAWN_MARGIN_TOP:
 				duck_pos.y = SPAWN_MARGIN_TOP
 				duck_vel.y = absf(duck_vel.y)
@@ -304,7 +327,7 @@ func _process(delta: float) -> void:
 			duck_vel = Vector2(0.0, -ESCAPE_SPEED)
 			if duck_pos.y < -80.0:
 				duck_alive = false
-				_spawn_duck()
+				_on_duck_escaped()
 	elif duck_falling:
 		duck_pos.y += FALL_SPEED * delta
 		if duck_pos.y > _screen.y - GROUND_H + 10.0:
@@ -385,6 +408,15 @@ func _draw() -> void:
 	for i in range(ducks_per_round):
 		var col := Color(0.9, 0.2, 0.2) if i < ducks_hit_in_round else Color(0.2, 0.2, 0.2, 0.6)
 		draw_circle(Vector2(screen.x / 2.0 - (ducks_per_round * 20.0) + i * 40, screen.y - 42), 14, col)
+
+	# Compteur de canards échappés
+	draw_string(font, Vector2(40, 95), "ÉCHAPPÉS: " + str(ducks_escaped_in_round) + "/" + str(MAX_ESCAPED), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.5, 0.5))
+
+	# Indicateur de vitesse
+	var current_speed := BASE_SPEED + (round_num - 1) * SPEED_PER_LEVEL
+	current_speed = minf(current_speed, MAX_SPEED)
+	var speed_mult := current_speed / BASE_SPEED
+	draw_string(font, Vector2(40, 130), "VITESSE ×" + str(snapped(speed_mult, 0.1)), HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.9, 0.9, 0.9))
 
 	if flash_alpha > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, screen), Color(1, 1, 1, flash_alpha))
@@ -502,6 +534,16 @@ func _draw_duck() -> void:
 			Color(1.0, 0.55, 0.1), 3.0
 		)
 
+	# Barre de temps restant
+	if duck_alive and not duck_escaped:
+		var ratio := clampf(duck_lifetime / DUCK_LIFETIME, 0.0, 1.0)
+		var bar_w := 60.0
+		var bar_h := 5.0
+		var bar_pos := duck_pos + Vector2(-bar_w * 0.5, -55)
+		draw_rect(Rect2(bar_pos, Vector2(bar_w, bar_h)), Color(0, 0, 0, 0.5))
+		var bar_color := Color(0.2, 0.9, 0.3) if ratio > 0.5 else (Color(1.0, 0.8, 0.2) if ratio > 0.25 else Color(1.0, 0.3, 0.3))
+		draw_rect(Rect2(bar_pos, Vector2(bar_w * ratio, bar_h)), bar_color)
+
 
 func _draw_gun() -> void:
 	if not game_started or game_over:
@@ -510,7 +552,6 @@ func _draw_gun() -> void:
 	var recoil_offset := Vector2(0, gun_recoil * 12.0)
 	var gun_pos := base + recoil_offset
 
-	# Crosse
 	var stock := PackedVector2Array([
 		gun_pos + Vector2(-10, 10),
 		gun_pos + Vector2(-80, 40),
@@ -519,26 +560,20 @@ func _draw_gun() -> void:
 		gun_pos + Vector2(10, 30)
 	])
 	draw_colored_polygon(stock, Color(0.45, 0.25, 0.1))
-	# Reflet sur la crosse
 	draw_line(
 		gun_pos + Vector2(-10, 12),
 		gun_pos + Vector2(-75, 40),
 		Color(0.6, 0.35, 0.15), 2.0
 	)
 
-	# Canon
 	draw_rect(Rect2(gun_pos + Vector2(-100, -8), Vector2(120, 16)), Color(0.25, 0.25, 0.3))
-	# Reflet sur le canon
 	draw_rect(Rect2(gun_pos + Vector2(-100, -8), Vector2(120, 4)), Color(0.45, 0.45, 0.5))
-	# Embouchure
 	draw_circle(gun_pos + Vector2(-100, 0), 9, Color(0.15, 0.15, 0.2))
 	draw_circle(gun_pos + Vector2(-100, 0), 5, Color(0.05, 0.05, 0.08))
 
-	# Gâchette
 	draw_circle(gun_pos + Vector2(-10, 35), 6, Color(0.2, 0.2, 0.2))
 	draw_circle(gun_pos + Vector2(-10, 35), 3, Color(0.5, 0.5, 0.5))
 
-	# Flamme de tir
 	if gun_flash > 0.0:
 		var flash_pos := gun_pos + Vector2(-100, 0)
 		var flash_color := Color(1.0, 0.9, 0.3, gun_flash)
