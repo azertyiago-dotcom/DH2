@@ -306,23 +306,19 @@ func _process(delta: float) -> void:
 
 	if duck_alive:
 		duck_pos += duck_vel * delta
-		if duck_pos.x < 60.0:
-			duck_pos.x = 60.0
-			duck_vel.x = absf(duck_vel.x)
-		elif duck_pos.x > _screen.x - 60.0:
-			duck_pos.x = _screen.x - 60.0
-			duck_vel.x = -absf(duck_vel.x)
 		if not duck_escaped:
+			# Touche un bord → échappé
+			if duck_pos.x <= 60.0 or duck_pos.x >= _screen.x - 60.0 or duck_pos.y <= SPAWN_MARGIN_TOP:
+				duck_escaped = true
+			elif duck_pos.y > _screen.y - SPAWN_MARGIN_BOTTOM:
+				# Rebond sur le bas uniquement
+				duck_pos.y = _screen.y - SPAWN_MARGIN_BOTTOM
+				duck_vel.y = -absf(duck_vel.y)
+			# Timer d'échappement
 			if duck_lifetime > 0.0:
 				duck_lifetime -= delta
 				if duck_lifetime <= 0.0:
 					duck_escaped = true
-			if duck_pos.y < SPAWN_MARGIN_TOP:
-				duck_pos.y = SPAWN_MARGIN_TOP
-				duck_vel.y = absf(duck_vel.y)
-			elif duck_pos.y > _screen.y - SPAWN_MARGIN_BOTTOM:
-				duck_pos.y = _screen.y - SPAWN_MARGIN_BOTTOM
-				duck_vel.y = -absf(duck_vel.y)
 		else:
 			duck_vel = Vector2(0.0, -ESCAPE_SPEED)
 			if duck_pos.y < -80.0:
