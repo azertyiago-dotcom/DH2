@@ -15,6 +15,9 @@ const FALL_SPEED: float = 550.0
 const ESCAPE_SPEED: float = 450.0
 const ROUND_BANNER_DURATION: float = 1.4
 
+const SAVE_PATH: String = "user://save.cfg"
+const SAVE_SECTION: String = "progress"
+
 const DECOR_FOREST: int = 0
 const DECOR_LAKE: int = 1
 const DECOR_RIVER: int = 2
@@ -55,6 +58,9 @@ var current_decor: int = DECOR_FOREST
 var decor_scroll: float = 0.0
 var decor_scroll_speed: float = 40.0
 
+var _best_score: int = 0
+var _has_save: bool = false
+
 var _last_tap_time: float = -100.0
 var _last_frame: int = -1
 var _screen: Vector2 = Vector2(1280.0, 720.0)
@@ -85,8 +91,52 @@ func _ready() -> void:
 	if save_quit_button:
 		save_quit_button.pressed.connect(_on_save_quit)
 		save_quit_button.visible = true
+	_load_save()
 	queue_redraw()
 
+
+# ============================================================
+# Sauvegarde
+# ============================================================
+
+func _load_save() -> void:
+	var cfg := ConfigFile.new()
+	var err := cfg.load(SAVE_PATH)
+	if err == OK:
+		_has_save = true
+		_best_score = cfg.get_value(SAVE_SECTION, "best_score", 0)
+		round_num = cfg.get_value(SAVE_SECTION, "round_num", 1)
+		score = cfg.get_value(SAVE_SECTION, "score", 0)
+		round_num = clampi(round_num, 1, MAX_LEVEL)
+		score = maxi(score, 0)
+	else:
+		_has_save = false
+		_best_score = 0
+		round_num = 1
+		score = 0
+
+
+func _save_progress() -> void:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	_best_score = maxi(_best_score, score)
+	cfg.set_value(SAVE_SECTION, "best_score", _best_score)
+	cfg.set_value(SAVE_SECTION, "round_num", round_num)
+	cfg.set_value(SAVE_SECTION, "score", score)
+	cfg.save(SAVE_PATH)
+	_has_save = true
+
+
+func _delete_save() -> void:
+	var dir := DirAccess.open("user://")
+	if dir and dir.file_exists("save.cfg"):
+		dir.remove("save.cfg")
+	_has_save = false
+
+
+# ============================================================
+# Boutons
+# ============================================================
 
 func _on_start() -> void:
 	if game_started:
@@ -94,11 +144,10 @@ func _on_start() -> void:
 		if pause_button:
 			pause_button.text = "Pause"
 		return
+	_load_save()
 	game_started = true
 	game_over = false
 	game_paused = false
-	score = 0
-	round_num = 1
 	ammo = AMMO_MAX
 	if start_button:
 		start_button.visible = false
@@ -117,6 +166,7 @@ func _on_pause() -> void:
 
 
 func _on_restart() -> void:
+	_delete_save()
 	score = 0
 	round_num = 1
 	game_started = true
@@ -133,6 +183,7 @@ func _on_restart() -> void:
 
 
 func _on_save_quit() -> void:
+	_save_progress()
 	game_started = false
 	game_paused = false
 	game_over = false
@@ -147,6 +198,10 @@ func _on_save_quit() -> void:
 		pause_button.text = "Pause"
 	queue_redraw()
 
+
+# ============================================================
+# Manches
+# ============================================================
 
 func start_round() -> void:
 	ducks_per_round = DUCKS_PER_ROUND_BASE + (round_num - 1) / 10
@@ -181,11 +236,13 @@ func _end_round() -> void:
 			duck_alive = false
 			duck_falling = false
 			duck_escaped = false
+			_save_progress()
 		else:
 			banner_text = "MANCHE RÉUSSIE !"
 			banner_color = Color(0.2, 0.9, 0.3)
 			banner_alpha = 1.0
 			round_num += 1
+			_save_progress()
 			start_round()
 	else:
 		game_over = true
@@ -195,7 +252,12 @@ func _end_round() -> void:
 		banner_text = "MANCHE RATÉE"
 		banner_color = Color(1.0, 0.3, 0.3)
 		banner_alpha = 1.0
+		_save_progress()
 
+
+# ============================================================
+# Boucle de jeu
+# ============================================================
 
 func _process(delta: float) -> void:
 	if not _ready_done:
@@ -246,6 +308,10 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+# ============================================================
+# Entrées
+# ============================================================
+
 func _input(event: InputEvent) -> void:
 	if not _ready_done or not game_started or game_paused or game_over:
 		return
@@ -281,6 +347,10 @@ func _input(event: InputEvent) -> void:
 		elif ammo == 0:
 			duck_escaped = true
 
+
+# ============================================================
+# Dessin
+# ============================================================
 
 func _draw() -> void:
 	if not _ready_done:
@@ -318,10 +388,15 @@ func _draw() -> void:
 		var title := "VICTOIRE !" if round_num >= MAX_LEVEL else "GAME OVER"
 		draw_string(font, Vector2(screen.x / 2.0 - 180, screen.y / 2.0 - 60), title, HORIZONTAL_ALIGNMENT_CENTER, 360, 54, Color(1, 0.3, 0.3))
 		draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 - 10), "Score : " + str(score), HORIZONTAL_ALIGNMENT_CENTER, 520, 30, Color.WHITE)
+		draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 + 30), "Meilleur score : " + str(_best_score), HORIZONTAL_ALIGNMENT_CENTER, 520, 26, Color(0.9, 0.9, 0.9))
 
 	if not game_started:
 		draw_rect(Rect2(Vector2.ZERO, screen), Color(0, 0, 0, 0.5))
-		draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 - 80), "DUCK HUNT ANDROID", HORIZONTAL_ALIGNMENT_CENTER, 520, 48, Color.WHITE)
+		draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 - 120), "DUCK HUNT ANDROID", HORIZONTAL_ALIGNMENT_CENTER, 520, 48, Color.WHITE)
+		draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 - 60), "100 niveaux - 7 décors", HORIZONTAL_ALIGNMENT_CENTER, 520, 26, Color(0.9, 0.9, 0.9))
+		if _has_save:
+			draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 - 20), "Sauvegarde : niveau " + str(round_num) + " - score " + str(score), HORIZONTAL_ALIGNMENT_CENTER, 520, 24, Color(1.0, 0.9, 0.4))
+			draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 + 20), "Meilleur score : " + str(_best_score), HORIZONTAL_ALIGNMENT_CENTER, 520, 24, Color(0.9, 0.9, 0.9))
 
 
 func _draw_duck() -> void:
