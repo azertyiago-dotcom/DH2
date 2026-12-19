@@ -19,27 +19,27 @@ theme_override_font_sizes/font_size = 32
 
 [node name="PauseButton" type="Button" parent="UILayer"]
 offset_left = 20.0
-offset_top = 80.0
+offset_top = 620.0
 offset_right = 180.0
-offset_bottom = 160.0
+offset_bottom = 700.0
 mouse_filter = 0
 text = "Pause"
 theme_override_font_sizes/font_size = 24
 
 [node name="RestartButton" type="Button" parent="UILayer"]
-offset_left = 20.0
-offset_top = 170.0
-offset_right = 180.0
-offset_bottom = 250.0
+offset_left = 200.0
+offset_top = 620.0
+offset_right = 360.0
+offset_bottom = 700.0
 mouse_filter = 0
 text = "Rejouer"
 theme_override_font_sizes/font_size = 24
 
 [node name="SaveQuitButton" type="Button" parent="UILayer"]
-offset_left = 20.0
-offset_top = 260.0
-offset_right = 180.0
-offset_bottom = 340.0
+offset_left = 380.0
+offset_top = 620.0
+offset_right = 540.0
+offset_bottom = 700.0
 mouse_filter = 0
 text = "Sauver + Quitter"
 theme_override_font_sizes/font_size = 18
