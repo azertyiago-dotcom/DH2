@@ -95,10 +95,6 @@ func _ready() -> void:
 	queue_redraw()
 
 
-# ============================================================
-# Sauvegarde
-# ============================================================
-
 func _load_save() -> void:
 	var cfg := ConfigFile.new()
 	var err := cfg.load(SAVE_PATH)
@@ -133,10 +129,6 @@ func _delete_save() -> void:
 		dir.remove("save.cfg")
 	_has_save = false
 
-
-# ============================================================
-# Boutons
-# ============================================================
 
 func _on_start() -> void:
 	if game_started:
@@ -199,10 +191,6 @@ func _on_save_quit() -> void:
 	queue_redraw()
 
 
-# ============================================================
-# Manches
-# ============================================================
-
 func start_round() -> void:
 	ducks_per_round = DUCKS_PER_ROUND_BASE + (round_num - 1) / 10
 	ducks_to_pass = maxi(3, ducks_per_round - 2)
@@ -255,10 +243,6 @@ func _end_round() -> void:
 		_save_progress()
 
 
-# ============================================================
-# Boucle de jeu
-# ============================================================
-
 func _process(delta: float) -> void:
 	if not _ready_done:
 		return
@@ -308,10 +292,6 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-# ============================================================
-# Entrées
-# ============================================================
-
 func _input(event: InputEvent) -> void:
 	if not _ready_done or not game_started or game_paused or game_over:
 		return
@@ -348,10 +328,6 @@ func _input(event: InputEvent) -> void:
 			duck_escaped = true
 
 
-# ============================================================
-# Dessin
-# ============================================================
-
 func _draw() -> void:
 	if not _ready_done:
 		return
@@ -359,6 +335,7 @@ func _draw() -> void:
 	var font := ThemeDB.fallback_font
 
 	_draw_decor(screen)
+	_draw_duck_shadow()
 	_draw_duck()
 
 	draw_string(font, Vector2(40, 55), "NIVEAU " + str(round_num) + "/" + str(MAX_LEVEL), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
@@ -399,25 +376,106 @@ func _draw() -> void:
 			draw_string(font, Vector2(screen.x / 2.0 - 260, screen.y / 2.0 + 20), "Meilleur score : " + str(_best_score), HORIZONTAL_ALIGNMENT_CENTER, 520, 24, Color(0.9, 0.9, 0.9))
 
 
+func _draw_duck_shadow() -> void:
+	if not (duck_alive or duck_falling):
+		return
+	var ground_y := _screen.y - GROUND_H + 20.0
+	var dist := ground_y - duck_pos.y
+	if dist < 0.0:
+		return
+	var factor := clampf(1.0 - dist / 500.0, 0.0, 1.0)
+	if factor <= 0.0:
+		return
+	var shadow_w := 50.0 * factor
+	var shadow_h := 10.0 * factor
+	draw_set_transform(Vector2(duck_pos.x, ground_y), 0.0, Vector2(1.0, shadow_h / shadow_w))
+	draw_circle(Vector2.ZERO, shadow_w * 0.5, Color(0, 0, 0, 0.25 * factor))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 1.0))
+
+
 func _draw_duck() -> void:
 	if not (duck_alive or duck_falling):
 		return
 	var dir := -1.0 if duck_vel.x < 0.0 else 1.0
-	draw_circle(duck_pos, 32, Color(0.45, 0.25, 0.1))
-	draw_circle(duck_pos + Vector2(24 * dir, -18), 18, Color(0.05, 0.55, 0.15))
+
+	# Contour sombre (silhouette)
+	draw_circle(duck_pos + Vector2(0, 0), 35, Color(0.15, 0.08, 0.03, 0.6))
+	draw_circle(duck_pos + Vector2(24 * dir, -18), 21, Color(0.15, 0.08, 0.03, 0.6))
+
+	# Corps
+	draw_circle(duck_pos, 32, Color(0.55, 0.32, 0.14))
+	# Ventre plus clair
+	draw_circle(duck_pos + Vector2(-6 * dir, 8), 20, Color(0.68, 0.45, 0.22))
+	# Queue
+	var tail := PackedVector2Array([
+		duck_pos + Vector2(-30 * dir, -8),
+		duck_pos + Vector2(-44 * dir, -18),
+		duck_pos + Vector2(-28 * dir, 4)
+	])
+	draw_colored_polygon(tail, Color(0.35, 0.2, 0.08))
+
+	# Tête
+	draw_circle(duck_pos + Vector2(24 * dir, -18), 18, Color(0.08, 0.62, 0.18))
+	# Reflet sur la tête
+	draw_circle(duck_pos + Vector2(28 * dir, -24), 7, Color(0.25, 0.78, 0.32))
+
+	# Bec
 	var beak := PackedVector2Array([
 		duck_pos + Vector2(38 * dir, -22),
-		duck_pos + Vector2(56 * dir, -16),
+		duck_pos + Vector2(58 * dir, -16),
 		duck_pos + Vector2(38 * dir, -10)
 	])
-	draw_colored_polygon(beak, Color(1.0, 0.85, 0.0))
-	var wing_y := sin(wing_timer) * 18.0 if duck_alive else 0.0
-	var wing := PackedVector2Array([
-		duck_pos + Vector2(-10 * dir, -5),
-		duck_pos + Vector2(12 * dir, -5),
-		duck_pos + Vector2(0, -25 + wing_y)
-	])
-	draw_colored_polygon(wing, Color(0.85, 0.85, 0.85))
+	draw_colored_polygon(beak, Color(1.0, 0.82, 0.0))
+	# Ligne de séparation du bec
+	draw_line(
+		duck_pos + Vector2(38 * dir, -16),
+		duck_pos + Vector2(56 * dir, -16),
+		Color(0.6, 0.4, 0.0), 1.5
+	)
+
+	# Oeil (avec reflet)
+	var eye_pos := duck_pos + Vector2(28 * dir, -22)
+	draw_circle(eye_pos, 5, Color.WHITE)
+	draw_circle(eye_pos + Vector2(1 * dir, 0), 3, Color.BLACK)
+	draw_circle(eye_pos + Vector2(-1.5 * dir, -1.5), 1.2, Color.WHITE)
+
+	# Aile animée (2 plumes superposées)
+	var wing_angle := sin(wing_timer) * 0.6
+	var wing_up := Vector2(0, -28).rotated(wing_angle * dir)
+	var wing_down := Vector2(0, -18).rotated(wing_angle * dir * 0.6)
+	var wing_color_dark := Color(0.35, 0.35, 0.4)
+	var wing_color_light := Color(0.7, 0.7, 0.75)
+	# Plume arrière (plus foncée)
+	draw_colored_polygon(PackedVector2Array([
+		duck_pos + Vector2(-12 * dir, -6),
+		duck_pos + Vector2(8 * dir, -4),
+		duck_pos + wing_down
+	]), wing_color_dark)
+	# Plume avant (plus claire)
+	draw_colored_polygon(PackedVector2Array([
+		duck_pos + Vector2(-14 * dir, -8),
+		duck_pos + Vector2(10 * dir, -6),
+		duck_pos + wing_up
+	]), wing_color_light)
+	# Petit trait de plume
+	draw_line(
+		duck_pos + Vector2(-10 * dir, -7),
+		duck_pos + wing_up,
+		Color(0.5, 0.5, 0.55), 1.5
+	)
+
+	# Pattes (seulement si le canard n'est pas en vol)
+	if duck_falling or duck_escaped:
+		draw_line(
+			duck_pos + Vector2(-6 * dir, 28),
+			duck_pos + Vector2(-6 * dir, 42),
+			Color(1.0, 0.55, 0.1), 3.0
+		)
+		draw_line(
+			duck_pos + Vector2(6 * dir, 28),
+			duck_pos + Vector2(6 * dir, 42),
+			Color(1.0, 0.55, 0.1), 3.0
+		)
 
 
 func _draw_decor(screen: Vector2) -> void:
