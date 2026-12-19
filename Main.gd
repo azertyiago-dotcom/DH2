@@ -50,6 +50,10 @@ var flash_alpha: float = 0.0
 var tap_alpha: float = 0.0
 var tap_pos: Vector2 = Vector2.ZERO
 
+var gun_recoil: float = 0.0
+var gun_flash: float = 0.0
+var ejected_shells: Array = []
+
 var banner_text: String = ""
 var banner_alpha: float = 0.0
 var banner_color: Color = Color(0.2, 0.9, 0.3)
@@ -166,6 +170,7 @@ func _on_restart() -> void:
 	game_paused = false
 	ammo = AMMO_MAX
 	banner_alpha = 0.0
+	ejected_shells.clear()
 	if start_button:
 		start_button.visible = false
 	if pause_button:
@@ -183,6 +188,7 @@ func _on_save_quit() -> void:
 	duck_falling = false
 	duck_escaped = false
 	banner_alpha = 0.0
+	ejected_shells.clear()
 	if start_button:
 		start_button.visible = true
 	if pause_button:
@@ -254,6 +260,22 @@ func _process(delta: float) -> void:
 		tap_alpha = maxf(0.0, tap_alpha - delta * 3.0)
 	if banner_alpha > 0.0:
 		banner_alpha = maxf(0.0, banner_alpha - delta / ROUND_BANNER_DURATION)
+	if gun_recoil > 0.0:
+		gun_recoil = maxf(0.0, gun_recoil - delta * 8.0)
+	if gun_flash > 0.0:
+		gun_flash = maxf(0.0, gun_flash - delta * 12.0)
+
+	# Mise à jour des douilles éjectées
+	var i := ejected_shells.size() - 1
+	while i >= 0:
+		var s: Dictionary = ejected_shells[i]
+		s["vel"].y += 800.0 * delta
+		s["pos"] += s["vel"] * delta
+		s["rot"] += s["rot_speed"] * delta
+		s["life"] -= delta
+		if s["life"] <= 0.0:
+			ejected_shells.remove_at(i)
+		i -= 1
 
 	if game_paused:
 		queue_redraw()
@@ -319,6 +341,9 @@ func _input(event: InputEvent) -> void:
 		ammo -= 1
 		flash_alpha = 0.65
 		tap_alpha = 1.0
+		gun_recoil = 1.0
+		gun_flash = 1.0
+		_spawn_shell()
 		if tap_pos.distance_to(duck_pos) <= DUCK_RADIUS * HIT_FACTOR:
 			duck_alive = false
 			duck_falling = true
@@ -326,6 +351,18 @@ func _input(event: InputEvent) -> void:
 			score += 100 * round_num
 		elif ammo == 0:
 			duck_escaped = true
+
+
+func _spawn_shell() -> void:
+	var gun_base := Vector2(_screen.x - 240.0, _screen.y - 90.0)
+	var shell := {
+		"pos": gun_base + Vector2(0, -5),
+		"vel": Vector2(randf_range(80.0, 140.0), randf_range(-320.0, -260.0)),
+		"rot": 0.0,
+		"rot_speed": randf_range(-8.0, 8.0),
+		"life": 1.0
+	}
+	ejected_shells.append(shell)
 
 
 func _draw() -> void:
@@ -337,6 +374,8 @@ func _draw() -> void:
 	_draw_decor(screen)
 	_draw_duck_shadow()
 	_draw_duck()
+	_draw_gun()
+	_draw_shells()
 
 	draw_string(font, Vector2(40, 55), "NIVEAU " + str(round_num) + "/" + str(MAX_LEVEL), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
 	draw_string(font, Vector2(screen.x - 320, 55), "SCORE: " + str(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
@@ -398,15 +437,11 @@ func _draw_duck() -> void:
 		return
 	var dir := -1.0 if duck_vel.x < 0.0 else 1.0
 
-	# Contour sombre (silhouette)
 	draw_circle(duck_pos + Vector2(0, 0), 35, Color(0.15, 0.08, 0.03, 0.6))
 	draw_circle(duck_pos + Vector2(24 * dir, -18), 21, Color(0.15, 0.08, 0.03, 0.6))
 
-	# Corps
 	draw_circle(duck_pos, 32, Color(0.55, 0.32, 0.14))
-	# Ventre plus clair
 	draw_circle(duck_pos + Vector2(-6 * dir, 8), 20, Color(0.68, 0.45, 0.22))
-	# Queue
 	var tail := PackedVector2Array([
 		duck_pos + Vector2(-30 * dir, -8),
 		duck_pos + Vector2(-44 * dir, -18),
@@ -414,57 +449,47 @@ func _draw_duck() -> void:
 	])
 	draw_colored_polygon(tail, Color(0.35, 0.2, 0.08))
 
-	# Tête
 	draw_circle(duck_pos + Vector2(24 * dir, -18), 18, Color(0.08, 0.62, 0.18))
-	# Reflet sur la tête
 	draw_circle(duck_pos + Vector2(28 * dir, -24), 7, Color(0.25, 0.78, 0.32))
 
-	# Bec
 	var beak := PackedVector2Array([
 		duck_pos + Vector2(38 * dir, -22),
 		duck_pos + Vector2(58 * dir, -16),
 		duck_pos + Vector2(38 * dir, -10)
 	])
 	draw_colored_polygon(beak, Color(1.0, 0.82, 0.0))
-	# Ligne de séparation du bec
 	draw_line(
 		duck_pos + Vector2(38 * dir, -16),
 		duck_pos + Vector2(56 * dir, -16),
 		Color(0.6, 0.4, 0.0), 1.5
 	)
 
-	# Oeil (avec reflet)
 	var eye_pos := duck_pos + Vector2(28 * dir, -22)
 	draw_circle(eye_pos, 5, Color.WHITE)
 	draw_circle(eye_pos + Vector2(1 * dir, 0), 3, Color.BLACK)
 	draw_circle(eye_pos + Vector2(-1.5 * dir, -1.5), 1.2, Color.WHITE)
 
-	# Aile animée (2 plumes superposées)
 	var wing_angle := sin(wing_timer) * 0.6
 	var wing_up := Vector2(0, -28).rotated(wing_angle * dir)
 	var wing_down := Vector2(0, -18).rotated(wing_angle * dir * 0.6)
 	var wing_color_dark := Color(0.35, 0.35, 0.4)
 	var wing_color_light := Color(0.7, 0.7, 0.75)
-	# Plume arrière (plus foncée)
 	draw_colored_polygon(PackedVector2Array([
 		duck_pos + Vector2(-12 * dir, -6),
 		duck_pos + Vector2(8 * dir, -4),
 		duck_pos + wing_down
 	]), wing_color_dark)
-	# Plume avant (plus claire)
 	draw_colored_polygon(PackedVector2Array([
 		duck_pos + Vector2(-14 * dir, -8),
 		duck_pos + Vector2(10 * dir, -6),
 		duck_pos + wing_up
 	]), wing_color_light)
-	# Petit trait de plume
 	draw_line(
 		duck_pos + Vector2(-10 * dir, -7),
 		duck_pos + wing_up,
 		Color(0.5, 0.5, 0.55), 1.5
 	)
 
-	# Pattes (seulement si le canard n'est pas en vol)
 	if duck_falling or duck_escaped:
 		draw_line(
 			duck_pos + Vector2(-6 * dir, 28),
@@ -476,6 +501,79 @@ func _draw_duck() -> void:
 			duck_pos + Vector2(6 * dir, 42),
 			Color(1.0, 0.55, 0.1), 3.0
 		)
+
+
+func _draw_gun() -> void:
+	if not game_started or game_over:
+		return
+	var base := Vector2(_screen.x - 140.0, _screen.y - 90.0)
+	var recoil_offset := Vector2(0, gun_recoil * 12.0)
+	var gun_pos := base + recoil_offset
+
+	# Crosse
+	var stock := PackedVector2Array([
+		gun_pos + Vector2(-10, 10),
+		gun_pos + Vector2(-80, 40),
+		gun_pos + Vector2(-90, 60),
+		gun_pos + Vector2(-40, 60),
+		gun_pos + Vector2(10, 30)
+	])
+	draw_colored_polygon(stock, Color(0.45, 0.25, 0.1))
+	# Reflet sur la crosse
+	draw_line(
+		gun_pos + Vector2(-10, 12),
+		gun_pos + Vector2(-75, 40),
+		Color(0.6, 0.35, 0.15), 2.0
+	)
+
+	# Canon
+	draw_rect(Rect2(gun_pos + Vector2(-100, -8), Vector2(120, 16)), Color(0.25, 0.25, 0.3))
+	# Reflet sur le canon
+	draw_rect(Rect2(gun_pos + Vector2(-100, -8), Vector2(120, 4)), Color(0.45, 0.45, 0.5))
+	# Embouchure
+	draw_circle(gun_pos + Vector2(-100, 0), 9, Color(0.15, 0.15, 0.2))
+	draw_circle(gun_pos + Vector2(-100, 0), 5, Color(0.05, 0.05, 0.08))
+
+	# Gâchette
+	draw_circle(gun_pos + Vector2(-10, 35), 6, Color(0.2, 0.2, 0.2))
+	draw_circle(gun_pos + Vector2(-10, 35), 3, Color(0.5, 0.5, 0.5))
+
+	# Flamme de tir
+	if gun_flash > 0.0:
+		var flash_pos := gun_pos + Vector2(-100, 0)
+		var flash_color := Color(1.0, 0.9, 0.3, gun_flash)
+		draw_circle(flash_pos, 14.0 * gun_flash, flash_color)
+		draw_circle(flash_pos, 8.0 * gun_flash, Color(1.0, 0.5, 0.1, gun_flash))
+		for i in range(5):
+			var angle := -PI / 2.0 + (i - 2) * 0.4
+			var dist := 25.0 * gun_flash
+			draw_circle(
+				flash_pos + Vector2(cos(angle), sin(angle)) * dist,
+				3.0 * gun_flash,
+				Color(1.0, 0.7, 0.2, gun_flash * 0.7)
+			)
+
+
+func _draw_shells() -> void:
+	for s in ejected_shells:
+		var pos: Vector2 = s["pos"]
+		var rot: float = s["rot"]
+		var alpha: float = clampf(s["life"], 0.0, 1.0)
+		var shell_w := 10.0
+		var shell_h := 4.0
+		var dir := Vector2(cos(rot), sin(rot))
+		var perp := Vector2(-dir.y, dir.x)
+		var p1 := pos - dir * shell_w * 0.5 - perp * shell_h * 0.5
+		var p2 := pos + dir * shell_w * 0.5 - perp * shell_h * 0.5
+		var p3 := pos + dir * shell_w * 0.5 + perp * shell_h * 0.5
+		var p4 := pos - dir * shell_w * 0.5 + perp * shell_h * 0.5
+		draw_colored_polygon(PackedVector2Array([p1, p2, p3, p4]), Color(1.0, 0.85, 0.2, alpha))
+		var outline := Color(0.6, 0.4, 0.1, alpha)
+		draw_line(p1, p2, outline, 1.0)
+		draw_line(p2, p3, outline, 1.0)
+		draw_line(p3, p4, outline, 1.0)
+		draw_line(p4, p1, outline, 1.0)
+		draw_circle(pos - perp * 0.5, 1.2, Color(1, 1, 0.8, alpha * 0.8))
 
 
 func _draw_decor(screen: Vector2) -> void:
