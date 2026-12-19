@@ -40,6 +40,7 @@ var _screen: Vector2 = Vector2(1280.0, 720.0)
 var _ready_done: bool = false
 
 @onready var start_button: Button = $UILayer/StartButton
+@onready var pause_button: Button = $UILayer/PauseButton
 
 
 func _ready() -> void:
@@ -52,18 +53,28 @@ func _ready() -> void:
 	if start_button:
 		start_button.pressed.connect(_on_start)
 		start_button.visible = true
+	if pause_button:
+		pause_button.pressed.connect(_on_pause)
+		pause_button.visible = false
 	queue_redraw()
 
 
 func _on_start() -> void:
 	if game_started:
+		game_paused = false
+		if pause_button:
+			pause_button.text = "Pause"
 		return
 	game_started = true
 	game_over = false
+	game_paused = false
 	score = 0
 	ammo = AMMO_MAX
 	if start_button:
 		start_button.visible = false
+	if pause_button:
+		pause_button.visible = true
+		pause_button.text = "Pause"
 	current_decor = DECOR_FOREST
 	_spawn_duck()
 
@@ -72,6 +83,8 @@ func _on_pause() -> void:
 	if not game_started or game_over:
 		return
 	game_paused = not game_paused
+	if pause_button:
+		pause_button.text = "Reprendre" if game_paused else "Pause"
 
 
 func _spawn_duck() -> void:
