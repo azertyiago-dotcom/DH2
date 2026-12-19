@@ -1,9 +1,7 @@
 extends Node2D
 
 const DUCK_RADIUS: float = 48.0
-const HIT_FACTOR: float = 1.4
 const GROUND_H: float = 120.0
-const AMMO_MAX: int = 6
 const MAX_LEVEL: int = 100
 const DUCKS_PER_ROUND_BASE: int = 5
 const SPAWN_MARGIN_X: float = 150.0
@@ -17,6 +15,11 @@ const ESCAPE_SPEED: float = 450.0
 const ROUND_BANNER_DURATION: float = 1.4
 const MAX_ESCAPED: int = 3
 const DUCK_LIFETIME: float = 8.0
+
+const WEAPON_LEVEL_STEP: int = 5
+const WEAPON_NAMES: Array = ["Fusil de chasse", "Fusil à pompe", "Carabine", "Fusil de précision", "Mitraillette", "Canon de chasse"]
+const WEAPON_AMMO: Array = [6, 8, 10, 12, 14, 16]
+const WEAPON_HIT_FACTOR: Array = [1.4, 1.6, 1.8, 2.0, 2.2, 2.4]
 
 const SAVE_PATH: String = "user://save.cfg"
 const SAVE_SECTION: String = "progress"
@@ -32,12 +35,13 @@ const DECOR_COUNT: int = 7
 
 var score: int = 0
 var round_num: int = 1
-var ammo: int = AMMO_MAX
+var ammo: int = 6
 var ducks_hit_in_round: int = 0
 var ducks_spawned_in_round: int = 0
 var ducks_escaped_in_round: int = 0
 var ducks_per_round: int = DUCKS_PER_ROUND_BASE
 var ducks_to_pass: int = 3
+var current_weapon: int = 0
 
 var game_started: bool = false
 var game_over: bool = false
@@ -119,6 +123,7 @@ func _load_save() -> void:
 		_best_score = 0
 		round_num = 1
 		score = 0
+	current_weapon = mini((round_num - 1) / WEAPON_LEVEL_STEP, WEAPON_NAMES.size() - 1)
 
 
 func _save_progress() -> void:
@@ -149,7 +154,6 @@ func _on_start() -> void:
 	game_started = true
 	game_over = false
 	game_paused = false
-	ammo = AMMO_MAX
 	if start_button:
 		start_button.visible = false
 	if pause_button:
@@ -173,7 +177,7 @@ func _on_restart() -> void:
 	game_started = true
 	game_over = false
 	game_paused = false
-	ammo = AMMO_MAX
+	current_weapon = 0
 	banner_alpha = 0.0
 	ejected_shells.clear()
 	if start_button:
@@ -209,6 +213,12 @@ func start_round() -> void:
 	ducks_spawned_in_round = 0
 	ducks_escaped_in_round = 0
 	current_decor = (round_num - 1) % DECOR_COUNT
+	var new_weapon := mini((round_num - 1) / WEAPON_LEVEL_STEP, WEAPON_NAMES.size() - 1)
+	if new_weapon != current_weapon:
+		current_weapon = new_weapon
+		banner_text = "NOUVELLE ARME : " + WEAPON_NAMES[current_weapon] + " !"
+		banner_color = Color(1.0, 0.8, 0.2)
+		banner_alpha = 1.0
 	_spawn_duck()
 
 
@@ -221,7 +231,7 @@ func _spawn_duck() -> void:
 	duck_falling = false
 	duck_escaped = false
 	duck_lifetime = DUCK_LIFETIME
-	ammo = AMMO_MAX
+	ammo = WEAPON_AMMO[current_weapon]
 	var min_x := SPAWN_MARGIN_X
 	var max_x := maxf(min_x + 1.0, _screen.x - SPAWN_MARGIN_X)
 	duck_pos = Vector2(randf_range(min_x, max_x), _screen.y - 140.0)
@@ -307,14 +317,11 @@ func _process(delta: float) -> void:
 	if duck_alive:
 		duck_pos += duck_vel * delta
 		if not duck_escaped:
-			# Touche un bord → échappé
 			if duck_pos.x <= 60.0 or duck_pos.x >= _screen.x - 60.0 or duck_pos.y <= SPAWN_MARGIN_TOP:
 				duck_escaped = true
 			elif duck_pos.y > _screen.y - SPAWN_MARGIN_BOTTOM:
-				# Rebond sur le bas uniquement
 				duck_pos.y = _screen.y - SPAWN_MARGIN_BOTTOM
 				duck_vel.y = -absf(duck_vel.y)
-			# Timer d'échappement
 			if duck_lifetime > 0.0:
 				duck_lifetime -= delta
 				if duck_lifetime <= 0.0:
@@ -363,7 +370,8 @@ func _input(event: InputEvent) -> void:
 		gun_recoil = 1.0
 		gun_flash = 1.0
 		_spawn_shell()
-		if tap_pos.distance_to(duck_pos) <= DUCK_RADIUS * HIT_FACTOR:
+		var hit_factor: float = WEAPON_HIT_FACTOR[current_weapon]
+		if tap_pos.distance_to(duck_pos) <= DUCK_RADIUS * hit_factor:
 			duck_alive = false
 			duck_falling = true
 			ducks_hit_in_round += 1
@@ -398,17 +406,15 @@ func _draw() -> void:
 
 	draw_string(font, Vector2(40, 55), "NIVEAU " + str(round_num) + "/" + str(MAX_LEVEL), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
 	draw_string(font, Vector2(screen.x - 320, 55), "SCORE: " + str(score), HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color.WHITE)
-	for i in range(AMMO_MAX):
+	draw_string(font, Vector2(screen.x - 320, 95), WEAPON_NAMES[current_weapon], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.85, 0.3))
+	for i in range(WEAPON_AMMO[current_weapon]):
 		var col := Color(1.0, 0.85, 0.1) if i < ammo else Color(0.3, 0.3, 0.3, 0.5)
-		draw_rect(Rect2(45 + i * 30, screen.y - 60, 18, 38), col)
+		draw_rect(Rect2(45 + i * 30, screen.y - 180, 18, 38), col)
 	for i in range(ducks_per_round):
 		var col := Color(0.9, 0.2, 0.2) if i < ducks_hit_in_round else Color(0.2, 0.2, 0.2, 0.6)
-		draw_circle(Vector2(screen.x / 2.0 - (ducks_per_round * 20.0) + i * 40, screen.y - 42), 14, col)
+		draw_circle(Vector2(screen.x / 2.0 - (ducks_per_round * 20.0) + i * 40, screen.y - 160), 14, col)
 
-	# Compteur de canards échappés
 	draw_string(font, Vector2(40, 95), "ÉCHAPPÉS: " + str(ducks_escaped_in_round) + "/" + str(MAX_ESCAPED), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(1.0, 0.5, 0.5))
-
-	# Indicateur de vitesse
 	var current_speed := BASE_SPEED + (round_num - 1) * SPEED_PER_LEVEL
 	current_speed = minf(current_speed, MAX_SPEED)
 	var speed_mult := current_speed / BASE_SPEED
@@ -530,7 +536,6 @@ func _draw_duck() -> void:
 			Color(1.0, 0.55, 0.1), 3.0
 		)
 
-	# Barre de temps restant
 	if duck_alive and not duck_escaped:
 		var ratio := clampf(duck_lifetime / DUCK_LIFETIME, 0.0, 1.0)
 		var bar_w := 60.0
@@ -548,6 +553,35 @@ func _draw_gun() -> void:
 	var recoil_offset := Vector2(0, gun_recoil * 12.0)
 	var gun_pos := base + recoil_offset
 
+	# Couleur du canon selon l'arme
+	var barrel_color: Color = Color(0.25, 0.25, 0.3)
+	var barrel_light: Color = Color(0.45, 0.45, 0.5)
+	var barrel_width: float = 120.0
+	var barrel_height: float = 16.0
+	match current_weapon:
+		0:
+			barrel_color = Color(0.25, 0.25, 0.3)
+			barrel_light = Color(0.45, 0.45, 0.5)
+		1:
+			barrel_color = Color(0.2, 0.3, 0.4)
+			barrel_light = Color(0.4, 0.5, 0.6)
+		2:
+			barrel_color = Color(0.35, 0.2, 0.15)
+			barrel_light = Color(0.55, 0.35, 0.25)
+		3:
+			barrel_color = Color(0.1, 0.1, 0.15)
+			barrel_light = Color(0.3, 0.3, 0.4)
+			barrel_width = 140.0
+		4:
+			barrel_color = Color(0.15, 0.25, 0.2)
+			barrel_light = Color(0.3, 0.45, 0.35)
+			barrel_width = 130.0
+		5:
+			barrel_color = Color(0.4, 0.15, 0.15)
+			barrel_light = Color(0.6, 0.3, 0.3)
+			barrel_width = 150.0
+			barrel_height = 20.0
+
 	var stock := PackedVector2Array([
 		gun_pos + Vector2(-10, 10),
 		gun_pos + Vector2(-80, 40),
@@ -562,16 +596,16 @@ func _draw_gun() -> void:
 		Color(0.6, 0.35, 0.15), 2.0
 	)
 
-	draw_rect(Rect2(gun_pos + Vector2(-100, -8), Vector2(120, 16)), Color(0.25, 0.25, 0.3))
-	draw_rect(Rect2(gun_pos + Vector2(-100, -8), Vector2(120, 4)), Color(0.45, 0.45, 0.5))
-	draw_circle(gun_pos + Vector2(-100, 0), 9, Color(0.15, 0.15, 0.2))
-	draw_circle(gun_pos + Vector2(-100, 0), 5, Color(0.05, 0.05, 0.08))
+	draw_rect(Rect2(gun_pos + Vector2(-barrel_width, -barrel_height * 0.5), Vector2(barrel_width, barrel_height)), barrel_color)
+	draw_rect(Rect2(gun_pos + Vector2(-barrel_width, -barrel_height * 0.5), Vector2(barrel_width, 4)), barrel_light)
+	draw_circle(gun_pos + Vector2(-barrel_width, 0), 9, Color(0.15, 0.15, 0.2))
+	draw_circle(gun_pos + Vector2(-barrel_width, 0), 5, Color(0.05, 0.05, 0.08))
 
 	draw_circle(gun_pos + Vector2(-10, 35), 6, Color(0.2, 0.2, 0.2))
 	draw_circle(gun_pos + Vector2(-10, 35), 3, Color(0.5, 0.5, 0.5))
 
 	if gun_flash > 0.0:
-		var flash_pos := gun_pos + Vector2(-100, 0)
+		var flash_pos := gun_pos + Vector2(-barrel_width, 0)
 		var flash_color := Color(1.0, 0.9, 0.3, gun_flash)
 		draw_circle(flash_pos, 14.0 * gun_flash, flash_color)
 		draw_circle(flash_pos, 8.0 * gun_flash, Color(1.0, 0.5, 0.1, gun_flash))
